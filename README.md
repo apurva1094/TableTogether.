@@ -116,21 +116,6 @@ server/scripts/      check.mjs (setup self-check)
 - No results: use a more specific locality or "Detect my location". OpenStreetMap coverage varies by area.
 - Gemini notes missing: check the key and model name; results still work without Gemini.
 - Location detection needs `localhost` or HTTPS and browser permission.
-  
-## 📸 Screenshots
-
-<p align="center">
-  <img src="docs/home.png" width="90%" alt="Home page">
-</p>
-
-| Group page | Preferences |
-|---|---|
-| <img src="docs/group.png" alt="Group page"> | <img src="docs/preferences.png" alt="Preferences"> |
-
-<p align="center">
-  <img src="docs/chat-poll.png" width="80%" alt="Group chat and voting poll">
-</p>
-## Data and attribution
 
 Map data © OpenStreetMap contributors (https://www.openstreetmap.org/copyright). Nominatim and Overpass are free public services with usage policies; do not use this project for high-volume automated queries.
 
