@@ -111,16 +111,17 @@ server/scripts/      check.mjs (setup self-check)
 ## 📸 Screenshots
 
 ### Home Page
-![Home Page](docs/home-page.png)
+![Home Page](home.png)
 
 ### Group Page
-![Group Page](docs/group-page.png)
+![Group Page](group.png)
 
-### Preferences
-![Preferences](docs/preferences.png)
+### Preferences Page
+![Preferences Page](preferences.png)
 
-### Group Chat and Voting Poll
-![Group Chat and Voting Poll](docs/chat-poll.png)
+### Chat and Poll Page
+![Chat and Poll Page](chat-poll.png)
+
 
 ## Troubleshooting
 
