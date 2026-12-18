@@ -1,4 +1,4 @@
-import 'dotenv/config';
+﻿import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -7,7 +7,7 @@ import mongoose from 'mongoose';
 import authRoutes from './routes/auth.js';
 import groupRoutes from './routes/groups.js';
 
-const app=express();
+const app=express(); app.set('trust proxy',1);
 app.set('trust proxy', 1);
 app.use(helmet());
 app.use(cors({origin:process.env.CLIENT_ORIGIN || 'http://localhost:5173'}));
@@ -31,3 +31,4 @@ try{
  console.log('MongoDB connected');
  app.listen(port,()=>console.log(`TableTogether API listening on ${port}`));
 }catch(e){console.error('Database connection failed:',e.message);process.exit(1);}
+
