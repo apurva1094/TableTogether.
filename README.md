@@ -108,6 +108,20 @@ server/test/         Backend tests
 server/scripts/      check.mjs (setup self-check)
 ```
 
+## 📸 Screenshots
+
+### Home Page
+![Home Page](docs/home-page.png)
+
+### Group Page
+![Group Page](docs/group-page.png)
+
+### Preferences
+![Preferences](docs/preferences.png)
+
+### Group Chat and Voting Poll
+![Group Chat and Voting Poll](docs/chat-poll.png)
+
 ## Troubleshooting
 
 - Backend exits immediately: `server/.env` is missing or `MONGODB_URI` / `JWT_SECRET` is not set.
