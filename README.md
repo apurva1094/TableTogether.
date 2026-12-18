@@ -123,7 +123,7 @@ server/scripts/      check.mjs (setup self-check)
 ![Chat and Poll Page](chat-poll.png)
 
 ### Restaurant Recommendations
-![Restaurant Recommendations](recommendations-result.png)
+![Restaurant](results.png)
 
 ## Troubleshooting
 
