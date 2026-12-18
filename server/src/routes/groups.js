@@ -8,6 +8,7 @@ import { analyzeGroup } from '../services/analysis.js';
 const router = Router();
 const makeCode = () => crypto.randomBytes(4).toString('hex').toUpperCase();
 const notFound = { message: 'Group not found or you are not a member' };
+const MAX_PICKS = 8;
 
 router.use(auth);
 
@@ -23,13 +24,58 @@ async function memberGroup(id, userId) {
   return g.members.some(m => String(m.user) === String(userId)) ? g : null;
 }
 
-const canManagePoll = (g, uid) =>
-  String(g.creator) === String(uid) || String(g.poll?.createdBy) === String(uid);
+const isCreator = (g, uid) => String(g.creator) === String(uid);
 
 const strList = (v, max = 30) =>
   (Array.isArray(v) ? v : []).map(x => String(x).trim().slice(0, 60)).filter(Boolean).slice(0, max);
 
 const wrap = fn => (req, res, next) => fn(req, res, next).catch(next);
+
+// ----- poll helpers (the server decides when everyone has picked / voted) -----
+function tally(poll) {
+  const counts = Object.fromEntries(poll.options.map(o => [o, 0]));
+  poll.votes.forEach(v => { if (Object.hasOwn(counts, v.option)) counts[v.option]++; });
+  const max = Math.max(0, ...Object.values(counts));
+  return { counts, max, leaders: max > 0 ? poll.options.filter(o => counts[o] === max) : [] };
+}
+
+function startPoll(group, byUser) {
+  const options = [...new Set(group.selections.flatMap(s => [...s.options]))].slice(0, MAX_PICKS);
+  group.poll = {
+    question: 'Where should we eat?', options, votes: [], createdBy: byUser, createdAt: new Date(),
+    closed: false, round: 1, tiebreaker: false, needsDecision: false
+  };
+}
+
+// Closes the poll when everyone has voted (or when force is true). A tie starts a tiebreaker round.
+function resolve(group, force = false) {
+  const poll = group.poll;
+  const memberIds = new Set(group.members.map(m => String(m.user)));
+  const voted = new Set(poll.votes.map(v => String(v.user)).filter(id => memberIds.has(id)));
+  if (!force && voted.size < memberIds.size) return;
+  const { max, leaders } = tally(poll);
+  if (max === 0) return;
+  if (leaders.length === 1) {
+    poll.closed = true; poll.winner = leaders[0]; poll.closedAt = new Date(); poll.needsDecision = false;
+    return;
+  }
+  if (poll.tiebreaker) { poll.needsDecision = true; return; } // still tied after the tiebreaker
+  poll.options = leaders; poll.votes = []; poll.round = 2; poll.tiebreaker = true;
+}
+
+// Reloads the group and applies the rules, so two people acting at the same moment cannot be missed.
+async function settle(id) {
+  const g = await Group.findById(id);
+  if (!g) return null;
+  if (!g.poll?.options?.length) {
+    const all = g.members.length > 0 && g.members.every(m => g.selections.some(s => String(s.user) === String(m.user)));
+    if (all) startPoll(g, g.creator);
+  } else if (!g.poll.closed && !g.poll.needsDecision) {
+    resolve(g);
+  }
+  if (g.isModified()) await g.save();
+  return g;
+}
 
 // ----- groups -----
 router.get('/', wrap(async (req, res) => {
@@ -111,12 +157,16 @@ router.post('/:id/preferences', wrap(async (req, res) => {
   res.json({ message: 'Preferences saved', group });
 }));
 
-// ----- analysis -----
+// ----- analysis: 3 restaurants for 2 members, 4 for 3 or more -----
 router.get('/:id/recommendations', wrap(async (req, res) => {
   const group = await memberGroup(req.params.id, req.user.id);
   if (!group) return res.status(404).json(notFound);
   const r = Number(req.query.radiusKm);
-  res.json(await analyzeGroup(group, { radiusKm: r >= 1 && r <= 25 ? r : undefined }));
+  const result = await analyzeGroup(group, { radiusKm: r >= 1 && r <= 25 ? r : undefined });
+  const pickCount = group.members.length <= 2 ? 3 : 4;
+  if (Array.isArray(result.recommendations)) result.recommendations = result.recommendations.slice(0, pickCount);
+  result.pickCount = pickCount;
+  res.json(result);
 }));
 
 // ----- chat -----
@@ -139,85 +189,83 @@ router.post('/:id/messages', wrap(async (req, res) => {
   res.status(201).json({ ...msg.toObject(), name: req.user.name || 'Member' });
 }));
 
-// ----- poll -----
-router.post('/:id/poll', wrap(async (req, res) => {
+// ----- restaurant picks -> automatic poll -----
+router.post('/:id/selections', wrap(async (req, res) => {
   const group = await memberGroup(req.params.id, req.user.id);
   if (!group) return res.status(404).json(notFound);
-  const options = [...new Set((req.body.options || []).map(x => String(x).trim().slice(0, 100)).filter(Boolean))].slice(0, 6);
-  if (options.length < 2) return res.status(400).json({ message: 'Add at least two restaurant options' });
-  if (group.poll?.options?.length && (group.poll.votes?.length || group.poll.closed) && !canManagePoll(group, req.user.id)) {
-    return res.status(403).json({ message: 'Only the organizer can replace a poll that already has votes' });
-  }
-  group.poll = {
-    question: String(req.body.question || 'Where should we eat?').trim().slice(0, 120),
-    options, votes: [], createdBy: req.user.id, createdAt: new Date(), closed: false
-  };
+  if (group.poll?.options?.length) return res.status(400).json({ message: 'Voting has already started for this session' });
+  const raw = Array.isArray(req.body.options) ? req.body.options : [];
+  const options = [...new Set(raw.map(x => String(x).trim().slice(0, 100)).filter(Boolean))].slice(0, MAX_PICKS);
+  if (options.length < 2) return res.status(400).json({ message: 'Pick at least 2 restaurants' });
+  const mine = group.selections.find(s => String(s.user) === req.user.id);
+  if (mine) mine.options = options; else group.selections.push({ user: req.user.id, options });
   await group.save();
-  res.json(group.poll);
+  const g = await settle(group._id);
+  res.json({ started: !!g?.poll?.options?.length });
 }));
 
+// ----- voting -----
 router.post('/:id/poll/vote', wrap(async (req, res) => {
   const group = await memberGroup(req.params.id, req.user.id);
   if (!group) return res.status(404).json(notFound);
-  if (!group.poll || !group.poll.options.includes(req.body.option)) return res.status(400).json({ message: 'Choose a valid poll option' });
-  if (group.poll.closed) return res.status(400).json({ message: 'Voting is closed' });
-
-  const old = group.poll.votes.find(v => String(v.user) === req.user.id);
-  if (old) old.option = req.body.option; else group.poll.votes.push({ user: req.user.id, option: req.body.option });
-
-  // Auto-finalize once every member has voted and there is a single leader
-  const memberIds = new Set(group.members.map(m => String(m.user)));
-  const voted = new Set(group.poll.votes.map(v => String(v.user)).filter(id => memberIds.has(id)));
-  if (voted.size >= memberIds.size) {
-    const counts = Object.fromEntries(group.poll.options.map(o => [o, 0]));
-    group.poll.votes.forEach(v => { if (v.option in counts) counts[v.option]++; });
-    const max = Math.max(...Object.values(counts));
-    const leaders = group.poll.options.filter(o => counts[o] === max);
-    if (leaders.length === 1) {
-      group.poll.closed = true;
-      group.poll.winner = leaders[0];
-      group.poll.closedAt = new Date();
-    }
-  }
-
-  await group.save();
-  res.json(group.poll);
-}));
-
-router.post('/:id/poll/finalize', wrap(async (req, res) => {
-  const group = await memberGroup(req.params.id, req.user.id);
-  if (!group) return res.status(404).json(notFound);
   const poll = group.poll;
-  if (!poll?.options?.length) return res.status(400).json({ message: 'There is no poll to finalize' });
-  if (poll.closed) return res.status(400).json({ message: 'This poll is already finalized' });
-  if (!canManagePoll(group, req.user.id)) return res.status(403).json({ message: 'Only the organizer can finalize the poll' });
+  if (!poll?.options?.length) return res.status(400).json({ message: 'There is no poll yet' });
+  if (poll.closed) return res.status(400).json({ message: 'Voting is closed' });
+  if (poll.needsDecision) return res.status(400).json({ message: 'Waiting for the organizer to break the tie' });
+  if (!poll.options.includes(req.body.option)) return res.status(400).json({ message: 'Choose a valid poll option' });
+  const old = poll.votes.find(v => String(v.user) === req.user.id);
+  if (old) old.option = req.body.option; else poll.votes.push({ user: req.user.id, option: req.body.option });
+  await group.save();
+  const g = await settle(group._id);
+  res.json(g.poll);
+}));
 
-  const counts = Object.fromEntries(poll.options.map(o => [o, 0]));
-  poll.votes.forEach(v => { if (v.option in counts) counts[v.option]++; });
-  const max = Math.max(...Object.values(counts));
-  if (max === 0) return res.status(400).json({ message: 'No votes yet' });
-  const leaders = poll.options.filter(o => counts[o] === max);
-
-  let winner = leaders[0];
-  if (leaders.length > 1) {
-    if (!leaders.includes(req.body.winner)) {
-      return res.status(409).json({ message: 'Tie: choose a winner', tied: leaders });
-    }
-    winner = req.body.winner;
-  }
-  poll.closed = true; poll.winner = winner; poll.closedAt = new Date(); poll.closedBy = req.user.id;
+// ----- organizer controls (session creator only) -----
+router.post('/:id/poll/start', wrap(async (req, res) => {
+  const group = await memberGroup(req.params.id, req.user.id);
+  if (!group) return res.status(404).json(notFound);
+  if (!isCreator(group, req.user.id)) return res.status(403).json({ message: 'Only the organizer can do this' });
+  if (group.poll?.options?.length) return res.status(400).json({ message: 'The poll has already started' });
+  if (!group.selections.length) return res.status(400).json({ message: 'Nobody has picked restaurants yet' });
+  startPoll(group, req.user.id);
   await group.save();
   res.json(group.poll);
 }));
 
-router.post('/:id/poll/reopen', wrap(async (req, res) => {
+router.post('/:id/poll/close', wrap(async (req, res) => {
   const group = await memberGroup(req.params.id, req.user.id);
   if (!group) return res.status(404).json(notFound);
-  if (!group.poll?.closed) return res.status(400).json({ message: 'Poll is not finalized' });
-  if (!canManagePoll(group, req.user.id)) return res.status(403).json({ message: 'Only the organizer can reopen the poll' });
-  group.poll.closed = false; group.poll.winner = undefined; group.poll.closedAt = undefined;
+  if (!isCreator(group, req.user.id)) return res.status(403).json({ message: 'Only the organizer can do this' });
+  const poll = group.poll;
+  if (!poll?.options?.length) return res.status(400).json({ message: 'There is no poll yet' });
+  if (poll.closed || poll.needsDecision) return res.status(400).json({ message: 'Nothing to close' });
+  if (!poll.votes.length) return res.status(400).json({ message: 'No votes yet' });
+  resolve(group, true);
   await group.save();
   res.json(group.poll);
+}));
+
+router.post('/:id/poll/decide', wrap(async (req, res) => {
+  const group = await memberGroup(req.params.id, req.user.id);
+  if (!group) return res.status(404).json(notFound);
+  if (!isCreator(group, req.user.id)) return res.status(403).json({ message: 'Only the organizer can do this' });
+  const poll = group.poll;
+  if (!poll?.needsDecision) return res.status(400).json({ message: 'There is no tie to decide' });
+  const { leaders } = tally(poll);
+  if (!leaders.includes(req.body.winner)) return res.status(400).json({ message: 'Choose one of the tied restaurants' });
+  poll.closed = true; poll.winner = req.body.winner; poll.closedAt = new Date(); poll.closedBy = req.user.id; poll.needsDecision = false;
+  await group.save();
+  res.json(group.poll);
+}));
+
+router.post('/:id/poll/reset', wrap(async (req, res) => {
+  const group = await memberGroup(req.params.id, req.user.id);
+  if (!group) return res.status(404).json(notFound);
+  if (!isCreator(group, req.user.id)) return res.status(403).json({ message: 'Only the organizer can do this' });
+  group.selections = [];
+  group.poll = undefined;
+  await group.save();
+  res.json({ message: 'Poll cleared' });
 }));
 
 export default router;
