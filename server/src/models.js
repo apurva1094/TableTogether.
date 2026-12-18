@@ -8,7 +8,7 @@ const preferenceSchema=new Schema({
  restaurantTypes:[String],extras:[String],priorities:{type:Map,of:String},submittedAt:Date,preferencesSubmitted:{type:Boolean,default:false}
 },{_id:false});
 const messageSchema=new Schema({user:{type:Schema.Types.ObjectId,ref:'User',required:true},name:String,text:{type:String,required:true,maxlength:1000},createdAt:{type:Date,default:Date.now}});
-const pollSchema=new Schema({question:{type:String,default:'Where should we eat?'},options:[{type:String,required:true}],votes:[{user:{type:Schema.Types.ObjectId,ref:'User'},option:String}],createdBy:{type:Schema.Types.ObjectId,ref:'User'},createdAt:{type:Date,default:Date.now}});
+const pollSchema=new Schema({question:{type:String,default:'Where should we eat?'},options:[{type:String,required:true}],votes:[{user:{type:Schema.Types.ObjectId,ref:'User'},option:String}],createdBy:{type:Schema.Types.ObjectId,ref:'User'},createdAt:{type:Date,default:Date.now},closed:{type:Boolean,default:false},winner:String,closedAt:Date,closedBy:{type:Schema.Types.ObjectId,ref:'User'}});
 const groupSchema=new Schema({
  name:{type:String,required:true},creator:{type:Schema.Types.ObjectId,ref:'User',required:true},
  inviteCode:{type:String,unique:true,index:true},
