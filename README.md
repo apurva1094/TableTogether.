@@ -1,4 +1,4 @@
-<img width="1872" height="1012" alt="image" src="https://github.com/user-attachments/assets/0a16f94d-5264-420c-8703-04e6cd3e3aa2" /># TableTogether
+# TableTogether
 
 **Different tastes. One table.**
 
