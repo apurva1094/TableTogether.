@@ -2,106 +2,231 @@
 
 **Different tastes. One table.**
 
-A group dining coordination app built with React, Vite, Express and MongoDB.
+TableTogether helps a group of friends choose one restaurant. Everyone shares their own tastes, budget and location, the app finds and ranks nearby restaurants for the whole group, and a poll picks the winner automatically.
 
-## Included features
+**Live app:** https://tabletogether-client-git-main-apurvas-projects-f10422b3.vercel.app
+**Backend API:** https://tabletogether-lqcg.onrender.com
 
-- User registration and login with JWT authentication.
-- Create dining groups and invite members with a code.
-- Individual member preferences: location, cuisines, dietary preferences, budget, restaurant types, extras and priorities.
-- Location search by browser geolocation or typed locality/area.
-- Restaurant discovery from OpenStreetMap using Nominatim for area lookup and Overpass API for nearby mapped restaurants.
-- Preference-based shortlist scoring and optional Gemini-generated group summary, trade-offs and restaurant explanations.
-- Group chat and a shared restaurant poll with voting.
+> The backend runs on a free Render plan, so the first request after a quiet period can take up to a minute.
 
-## Data-source notes
+---
 
-- Restaurant listings come from OpenStreetMap contributors through public Nominatim and Overpass services. These services are free to access but have usage policies, rate limits and occasional availability constraints. Do not send high-volume or automated bulk traffic.
-- OpenStreetMap data may be incomplete. Ratings, review counts, exact prices, menus, dietary suitability, opening status and table availability are not reliably supplied. The app does not fabricate those fields.
-- Area search uses Nominatim; detected coordinates can be used directly. Search is limited to a small number of group member locations per request.
-- Gemini is optional. Without a Gemini key, the app still returns an OSM shortlist ranked by available cuisine/category tags and distance. With Gemini configured, it adds a summary, trade-offs and explanations based only on supplied listing data. Gemini is not allowed to invent restaurants or unsupported attributes.
-- OpenStreetMap data attribution: © OpenStreetMap contributors (https://www.openstreetmap.org/copyright).
-- Chat refreshes by polling every five seconds. One active poll is supported per group.
+## Screenshots
 
-## Requirements
+| Home | Group session |
+|------|---------------|
+| ![Home](home.png) | ![Group session](group.png) |
 
-- Node.js 18 or newer (Node 20+ recommended).
-- A MongoDB connection string (local MongoDB or MongoDB Atlas).
-- A Gemini API key only if AI explanations are wanted.
-- Internet access from the backend to the public OpenStreetMap services and Google Gemini API.
+| Preferences | Group results |
+|-------------|---------------|
+| ![Preferences](preferences.png) | ![Results](results.png) |
 
-## Quick setup on Windows
+**Voting poll**
 
-1. Extract this ZIP into a new folder under Downloads.
-2. Double-click `SETUP_WINDOWS.bat`. It will try to copy the existing private `.env` from `Downloads\TableTogether-repaired\tabletogether_work_revised\server\.env`, then install backend and frontend packages. If that old `.env` file is not found, the script opens a template that needs your MongoDB URI and JWT secret.
-3. When setup finishes, double-click `START_TABLETOGETHER.bat`. It opens separate backend and frontend terminals and launches the browser.
+![Voting poll](chat-poll.png)
 
-The setup script never includes or publishes your `.env` in the ZIP.
+---
 
-## Configure the backend
+## The problem
 
-1. Open `server` and copy `.env.example` to `.env`.
-2. Set `MONGODB_URI` to your own MongoDB connection string.
-3. Set `JWT_SECRET` to a long random secret.
-4. Set `GEMINI_API_KEY` and `GEMINI_MODEL` if you want AI explanations. The model name must be enabled for your Gemini API key.
-5. Do not share `.env`, passwords, database URLs or API keys.
+Choosing where to eat as a group is slow and frustrating. Friends have different cuisines, diets, budgets and locations, so chats drag on, the loudest voice wins, and someone is always unhappy with the result.
 
-Example `.env` (replace every placeholder):
+## The solution
 
-```env
-PORT=5000
-MONGODB_URI=your_mongodb_connection_string
-JWT_SECRET=your_long_random_secret
-CLIENT_ORIGIN=http://localhost:5173
-GEMINI_API_KEY=your_gemini_api_key
-GEMINI_MODEL=gemini-2.5-flash
+TableTogether collects everyone's preferences, ranks nearby restaurants against all of them, and lets the group vote. The poll closes by itself when everyone has voted, so the decision is fair and quick.
+
+---
+
+## Features
+
+- **Accounts:** register and sign in with email and password.
+- **Dining sessions:** create a session with an occasion, meal and time, and share an invite code.
+- **Individual preferences:** location, cuisines, dietary needs, budget, restaurant type, ambience extras, and a priority level (Must-have, Preferred, Flexible) for each choice.
+- **Group analysis:** nearby restaurants are scored against every member and ranked by group fit, with a fit bar for each person.
+- **AI explanations:** Gemini writes a short summary and a "why it fits" line for each result. If the AI is unavailable, results are still ranked.
+- **Automatic voting poll:** members pick favourites, the poll is created for them, and it finalizes when everyone has voted.
+- **Tiebreaker:** a tie starts a revote between the tied restaurants. If it is still tied, the organizer chooses.
+- **Group chat:** built into each session.
+- **Live updates:** the page refreshes every 5 seconds, so chat, picks and votes appear without reloading.
+
+---
+
+## How it works
+
+1. **Join:** one person creates a session and shares the invite code.
+2. **Share tastes:** every member saves their preferences and location.
+3. **Analyze group:** the app shows 3 restaurants for 2 members, or 4 for 3 or more.
+4. **Pick:** each member picks at least 2 restaurants. Picks are merged and duplicates appear once.
+5. **Vote:** the poll is created automatically. When every member has voted, it closes and the restaurant with the most votes wins.
+
+**Poll rules**
+
+- The server decides when everyone has picked and voted, not the browser, so simultaneous votes cannot break it.
+- A tie starts a tiebreaker round. If it is still tied, the organizer picks one of the tied restaurants.
+- Votes cannot be changed after the result.
+- The organizer can use **Start voting now**, **Close voting now** or **Start over** if someone never responds.
+
+---
+
+## Tech stack
+
+| Layer | Technology |
+|-------|------------|
+| Frontend | React, Vite, Tailwind CSS, lucide-react |
+| Backend | Node.js, Express |
+| Database | MongoDB Atlas with Mongoose |
+| Authentication | bcryptjs (password hashing), JSON Web Tokens |
+| Protection | express-rate-limit, server-side validation |
+| Restaurant data | OpenStreetMap (Overpass API) |
+| Area search | Geoapify |
+| AI | Google Gemini API |
+| Hosting | Vercel (frontend), Render (backend), MongoDB Atlas (database) |
+
+## Architecture
+
+```
+Browser (React on Vercel)
+        |  fetch + login token (JWT)
+        v
+Express API (Render)
+   |-- MongoDB Atlas: users, groups, members, chat, polls
+   |-- OpenStreetMap / Overpass: restaurant listings
+   |-- Geoapify: area search
+   '-- Gemini: AI explanations
 ```
 
-## Run locally
+## Project structure
 
-Open two terminal windows from the project root.
+```
+client/                    React website
+  src/App.jsx              pages and main logic
+  src/api.js               helper that calls the backend
+  src/PollPanel.jsx        picks, voting, tiebreaker and winner
+  src/style.css            styling
+server/                    Node + Express backend
+  src/index.js             app setup and middleware
+  src/models.js            database schemas
+  src/routes/auth.js       register and login
+  src/routes/groups.js     groups, preferences, chat, picks and poll
+  src/middleware/auth.js   JWT check
+  src/services/            restaurant search, scoring, analysis, Gemini
+  scripts/check.mjs        setup checker
+CHECK_SETUP.bat            tests keys, database and APIs
+START_TABLETOGETHER.bat    runs the app locally on Windows
+```
 
-Backend (terminal 1):
+---
+
+## Getting started
+
+### Requirements
+
+- Node.js 18 or newer
+- A free MongoDB Atlas database
+- A Gemini API key and a Geoapify API key
+
+### 1. Clone and install
+
+```bash
+git clone https://github.com/apurva1094/TableTogether.
+cd TableTogether
+cd server && npm install
+cd ../client && npm install
+```
+
+### 2. Add environment variables
+
+Copy `server/.env.example` to `server/.env` and fill in the values.
+
+| Variable | Purpose |
+|----------|---------|
+| `MONGODB_URI` | MongoDB Atlas connection string |
+| `JWT_SECRET` | long random text used to sign login tokens |
+| `GEMINI_API_KEY` | Gemini API key (AI explanations are optional) |
+| `GEMINI_MODEL` | Gemini model name, for example `gemini-2.5-flash` |
+| Geoapify key | exact variable name is in `server/.env.example` |
+
+Never commit `server/.env`. Only `.env.example` belongs in the repository.
+
+### 3. Check the setup (optional)
 
 ```bash
 cd server
-npm install
-npm run dev
+npm run check
 ```
 
-Frontend (terminal 2):
+Every line should say PASS.
+
+### 4. Run it
+
+**Windows:** double-click `START_TABLETOGETHER.bat`, or run `.\START_TABLETOGETHER.bat` in PowerShell.
+
+**Manually, in two terminals:**
 
 ```bash
+# terminal 1
+cd server
+npm run dev
+
+# terminal 2
 cd client
-npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The backend health endpoint is http://localhost:5000/api/health.
+Open the address that Vite prints, usually `http://localhost:5173`.
 
-## Basic end-to-end test
+---
 
-1. Register an account.
-2. Create a dining group.
-3. Open a private/incognito browser window and register a second account.
-4. Join the group using its invite code.
-5. Each member must submit their own preferences and a location (detected or typed).
-6. Select **Analyze group**.
-7. Confirm restaurant cards show names, mapped categories, distance and OpenStreetMap links. Ratings and prices should not appear as real values.
-8. Test group chat, create a poll and vote.
+## Deployment
 
-## Troubleshooting
+- **Backend (Render):** build command `npm install`, start command `npm start`, root directory `server`. Add the same environment variables as `.env` in the Render dashboard. The server sets `trust proxy` so rate limiting works behind Render.
+- **Frontend (Vercel):** root directory `client`. Add `VITE_API_URL` set to `https://<your-render-app>.onrender.com/api`, then redeploy, because Vite reads it at build time.
+- **Database (MongoDB Atlas):** allow Render in Network Access.
 
-**First, double-click `CHECK_SETUP.bat`** (or run `npm run check` in `server`). It tests MongoDB, area search, restaurant search and Gemini, and tells you exactly what to fix.
+## API overview
 
-See `ANALYZE_GROUP_FIXES.md` for how Analyze group works and the issues fixed in this version.
+| Method | Route | Purpose |
+|--------|-------|---------|
+| POST | `/auth/register`, `/auth/login` | create an account, sign in |
+| GET, POST | `/groups` | list or create sessions |
+| POST | `/groups/join` | join with an invite code |
+| GET, DELETE | `/groups/:id` | open or delete a session |
+| POST | `/groups/:id/preferences` | save my preferences |
+| GET | `/groups/:id/recommendations` | ranked restaurants |
+| GET, POST | `/groups/:id/messages` | group chat |
+| POST | `/groups/:id/selections` | submit my restaurant picks |
+| POST | `/groups/:id/poll/vote` | vote or change my vote |
+| POST | `/groups/:id/poll/start`, `close`, `decide`, `reset` | organizer controls |
 
-- Every member must save preferences **with a location** (detect or typed area) before Analyze group.
-- Run `cd server && npm test` to check the analysis logic without a database.
+All group routes need a valid login token.
 
-- If the backend exits immediately, check that `server/.env` exists and `MONGODB_URI` and `JWT_SECRET` are set.
-- If MongoDB fails, verify the connection string, network access rules and database credentials.
-- If no restaurants appear, try a more specific locality or browser-detected location. OSM coverage varies by area.
-- If OSM returns a temporary HTTP error, wait and retry; public Overpass services can be busy.
-- If Gemini explanations are missing but restaurants appear, check the Gemini key, model name and API quota. Basic OSM recommendations do not require Gemini.
-- Browser geolocation generally requires localhost or HTTPS and user permission.
+## Security
+
+- Passwords are hashed with bcrypt and never stored in plain text.
+- Login uses signed JWTs that expire after 7 days.
+- Every group route checks that the user is a member. Only the creator can delete a session or control the poll.
+- Email format, names, list sizes and message length are validated on the server.
+- Secrets live in environment variables and are not committed.
+
+## Known limitations
+
+- OpenStreetMap does not provide ratings or prices, so none are shown. Opening hours and cuisine tags depend on how well a place is mapped.
+- Updates use 5-second polling instead of websockets.
+- There is no email verification or password reset yet.
+
+## Future improvements
+
+- Real-time updates with websockets
+- Ratings and prices from a richer data source
+- Email verification and password reset
+- Table reservations and calendar invites
+
+---
+
+## Data credit
+
+Restaurant data is from OpenStreetMap, © OpenStreetMap contributors.
+
+## Author
+
+Built by [apurva1094](https://github.com/apurva1094).
